@@ -10,9 +10,9 @@ function findEdge(configuredPath, log) {
   const candidates = [];
   const add = p => { if (p && !candidates.some(x => x.toLowerCase() === p.toLowerCase())) candidates.push(p); };
   if (configuredPath) add(path.resolve(configuredPath));
-  add(path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft', 'Edge', 'Application', 'msedge.exe'));
-  add(path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Microsoft', 'Edge', 'Application', 'msedge.exe'));
-  add(path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'Edge', 'Application', 'msedge.exe'));
+  for (const root of ['/Applications', path.join(require('node:os').homedir(), 'Applications')]) {
+    add(path.join(root, 'Google Chrome.app/Contents/MacOS/Google Chrome'));
+  }
   for (const candidate of candidates) {
     try {
       if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
@@ -41,34 +41,22 @@ function getFreePort() {
 function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 
 function listProfileEdgeProcesses(profileDir) {
-  if (process.platform !== 'win32') return [];
+  // Only consider the Chrome owner of this private profile, never other sessions.
   try {
-    const script = [
-      '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
-      "$procs = Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('--user-data-dir') } | Select-Object ProcessId, CommandLine",
-      'if ($procs) { $procs | ConvertTo-Json -Compress -Depth 3 }'
-    ].join('\n');
-    const encoded = Buffer.from(script, 'utf16le').toString('base64');
-    const output = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], {
-      encoding: 'utf8', timeout: 10000, windowsHide: true, maxBuffer: 4 * 1024 * 1024
-    }).trim();
-    if (!output) return [];
-    let parsed;
-    try { parsed = JSON.parse(output); } catch (e) { return []; }
-    const rows = Array.isArray(parsed) ? parsed : [parsed];
-    const wanted = path.resolve(profileDir).toLowerCase();
-    const escaped = profileDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const pattern = new RegExp(`--user-data-dir=(?:"${escaped}"|${escaped}(?=\\s|$|"))`, 'i');
-    return rows.filter(row => row && typeof row.CommandLine === 'string' && pattern.test(row.CommandLine)).map(row => Number(row.ProcessId)).filter(Boolean);
-  } catch (e) {
-    return [];
-  }
+    const lock = fs.readlinkSync(path.join(profileDir, 'SingletonLock'));
+    const pid = Number(lock.match(/-(\d+)$/)[1]);
+    if (!Number.isSafeInteger(pid) || pid < 2) return [];
+    const args = execFileSync('/bin/ps', ['-ww', '-p', String(pid), '-o', 'command='], {encoding:'utf8'}).trim();
+    if (!args.includes('/Contents/MacOS/Google Chrome ')) return [];
+    const flag = '--user-data-dir=' + path.resolve(profileDir);
+    return (args.includes(' '+flag+' --') || args.endsWith(' '+flag) || args.includes(' '+flag+' about:blank')) ? [pid] : [];
+  } catch { return []; }
 }
 
 function killProfileEdgeProcesses(profileDir, log) {
   const pids = listProfileEdgeProcesses(profileDir);
   if (!pids.length) return 0;
-  if (log) log.warn(`发现上次未退出的专用 Edge（PID: ${pids.join(', ')}），正在关闭以恢复调试端口`);
+  if (log) log.warn(`发现上次未退出的专用 Chrome（PID: ${pids.join(', ')}），正在关闭以恢复调试端口`);
   for (const pid of pids) {
     try { process.kill(pid); } catch (e) {}
   }
@@ -94,8 +82,8 @@ async function waitForEndpoint(port, timeoutMs = 30000) {
 }
 
 /**
- * 为应用启动一个使用独立 profile、带本机随机 CDP 端口的 Edge。
- * 不会碰用户日常 Edge 的配置目录；清理旧进程时只会匹配本应用的 --user-data-dir。
+ * 为应用启动一个使用独立 profile、带本机随机 CDP 端口的 Chrome。
+ * 不会碰用户日常 Chrome 的配置目录；清理旧进程时只会匹配本应用的 --user-data-dir。
  */
 async function launchDedicatedEdge({ edgePath, profileDir, log, timeoutMs = 30000 }) {
   fs.mkdirSync(profileDir, { recursive: true });
@@ -109,7 +97,8 @@ async function launchDedicatedEdge({ edgePath, profileDir, log, timeoutMs = 3000
     '--no-first-run',
     '--no-default-browser-check',
     '--disable-background-mode',
-    '--disable-features=msEdgeSidebarV2',
+    '--disable-background-timer-throttling',
+    '--disable-renderer-backgrounding',
     '--autoplay-policy=no-user-gesture-required',
     '--window-size=1280,880',
     'about:blank'
@@ -120,10 +109,10 @@ async function launchDedicatedEdge({ edgePath, profileDir, log, timeoutMs = 3000
   child.unref();
   const info = await waitForEndpoint(port, timeoutMs);
   if (!info) {
-    throw new Error(spawnError ? `启动 Edge 失败：${spawnError.message}` : `Edge 专用窗口已启动但调试端口 ${port} 在 ${Math.round(timeoutMs / 1000)} 秒内没有就绪。请关闭所有本程序打开的 Edge 窗口后重试，或在 config.json 设置 edgePath。`);
+    throw new Error(spawnError ? `启动 Chrome 失败：${spawnError.message}` : `Chrome 专用窗口已启动但调试端口 ${port} 在 ${Math.round(timeoutMs / 1000)} 秒内没有就绪。请关闭所有本程序打开的 Chrome 窗口后重试，或在 config.json 设置 edgePath。`);
   }
-  if (log) log.info(`已启动专用 Edge：${edgePath}（调试端口 ${port}，PID ${child.pid || '未知'}）`);
-  return { port, pid: child.pid, browser: info.Browser || 'Edge', endpoint: `http://127.0.0.1:${port}`, version: info };
+  if (log) log.info(`已启动专用 Chrome：${edgePath}（调试端口 ${port}，PID ${child.pid || '未知'}）`);
+  return { port, pid: child.pid, browser: info.Browser || 'Chrome', endpoint: `http://127.0.0.1:${port}`, version: info };
 }
 
 module.exports = { findEdge, getFreePort, launchDedicatedEdge, probeEndpoint, waitForEndpoint, listProfileEdgeProcesses, killProfileEdgeProcesses, sleep };

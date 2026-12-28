@@ -260,7 +260,7 @@
   </section>
 
   <section class="steps" aria-label="工作方式">
-    <div class="step"><span class="step-no">01</span><div><b>专用 Edge 窗口</b><p>使用独立配置目录，不动你日常 Edge 的书签、扩展和登录状态。</p></div></div>
+    <div class="step"><span class="step-no">01</span><div><b>专用 Chrome 窗口</b><p>使用独立配置目录，不动你日常 Chrome 的书签、扩展和登录状态。</p></div></div>
     <div class="step"><span class="step-no">02</span><div><b>登录一次，之后自动续上</b><p>在专用窗口中完成中大统一身份认证，Cookie 只保存在这台电脑上。</p></div></div>
     <div class="step"><span class="step-no">03</span><div><b>自动连播，断点续看</b><p>沿用原脚本的进度判定与跳转逻辑；进度写入本地，关掉再开也能接着上次。</p></div></div>
   </section>
@@ -274,7 +274,7 @@
   const token = new URLSearchParams(location.hash.slice(1)).get('token') || '';
   const RING_LENGTH = 2 * Math.PI * 48;
   const HEADLINES = {
-    starting: '准备出发。', idle: '准备好，就开始吧。', launching: '正在启动专用窗口…', loading: '正在载入课程…', login: '请在 Edge 窗口登录。',
+    starting: '准备出发。', idle: '准备好，就开始吧。', launching: '正在启动专用窗口…', loading: '正在载入课程…', login: '请在 Chrome 窗口登录。',
     waiting: '正在等待视频…', playing: '课程，自己往下走。', paused: '已暂停，慢慢来。', blocked: '需要你点一下播放。',
     halted: '当前集先停一下。', complete: '这一轮，全部完成。', outside: '当前不在课程页面。', closed: '课程窗口已关闭。',
     error: '需要处理一下。', stopped: '程序已经退出。'
@@ -399,7 +399,7 @@
     setText('episodeNow', c.index >= 0 ? String(c.index + 1) : '—');
     setText('episodeTotal', state.range && state.range.episodeCount ? String(state.range.episodeCount) : '—');
     renderRing(c.progress, state.phase);
-    setText('liveLog', c.lastLog || (state.phase === 'login' ? '等待你在 Edge 窗口完成登录…' : '等待脚本回报…'));
+    setText('liveLog', c.lastLog || (state.phase === 'login' ? '等待你在 Chrome 窗口完成登录…' : '等待脚本回报…'));
     setText('timeText', fmtTime(c.currentTime) + ' / ' + fmtTime(c.duration));
     if (state.range) {
       setText('rangeText', state.range.startId + ' – ' + state.range.endId);

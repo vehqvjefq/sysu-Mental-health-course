@@ -1,13 +1,13 @@
 'use strict';
 
 /**
- * 端到端验收（真实 Microsoft Edge，非模拟浏览器）：
+ * 端到端验收（真实 Google Chrome，非模拟浏览器）：
  * 1. 启动 AutoApp，只显示本地控制台，停留 idle（不自动开课程窗口）；
- * 2. 用 Edge 打开控制台，真实点击“登录并开始”；
- * 3. 程序弹出专用 Edge 窗口，进入跨来源登录页；
+ * 2. 用 Chrome 打开控制台，真实点击“登录并开始”；
+ * 3. 程序弹出专用 Chrome 窗口，进入跨来源登录页；
  * 4. 在登录页的密码框中“手动”填密码并点击登录；
  * 5. 返回课程后自动连续播放：跳过 103（配置）与 105（无视频）、自动换集，直到最后一集完成；
- * 6. 检查控制台变为“全部完成”，最终进度落盘，关闭后无专用 Edge 残留。
+ * 6. 检查控制台变为“全部完成”，最终进度落盘，关闭后无专用 Chrome 残留。
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -70,7 +70,7 @@ async function openDashboardInHeadlessEdge(url, profileDir) {
   ], { stdio: 'ignore', windowsHide: true });
   child.unref();
   const version = await waitForEndpoint(port, 20000);
-  if (!version) throw new Error('无法启动用于检查控制台的 headless Edge');
+  if (!version) throw new Error('无法启动用于检查控制台的 headless Chrome');
   const endpoint = `http://127.0.0.1:${port}`;
   const page = await waitFor(async () => {
     const list = await fetchJson(`${endpoint}/json/list`, 2000);
@@ -103,8 +103,8 @@ async function openDashboardInHeadlessEdge(url, profileDir) {
   };
 }
 
-test('端到端：点击登录 → 弹出 Edge → 手动登录 → 自动连播 → 全部完成', { timeout: 150000 }, async () => {
-  assert.ok(EDGE, '本机应安装 Microsoft Edge');
+test('端到端：点击登录 → 弹出 Chrome → 手动登录 → 自动连播 → 全部完成', { timeout: 150000 }, async () => {
+  assert.ok(EDGE, '本机应安装 Google Chrome');
   fs.mkdirSync(ARTIFACTS, { recursive: true });
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sysu-e2e-home-'));
   const uiProfile = fs.mkdtempSync(path.join(os.tmpdir(), 'sysu-e2e-ui-'));
@@ -127,9 +127,9 @@ test('端到端：点击登录 → 弹出 Edge → 手动登录 → 自动连播
     assert.equal(idle.actions.primary.id, 'login');
     assert.equal(idle.actions.primary.label, '登录并开始');
     assert.equal(idle.range.episodeCount, 5);
-    assert.equal(listProfileEdgeProcesses(app.edgeDir).length, 0, '空闲态不应提前打开课程 Edge');
+    assert.equal(listProfileEdgeProcesses(app.edgeDir).length, 0, '空闲态不应提前打开课程 Chrome');
 
-    // 用真实 Edge 引擎加载控制台页面，验证页面脚本并真实点击按钮。
+    // 用真实 Chrome 引擎加载控制台页面，验证页面脚本并真实点击按钮。
     ui = await openDashboardInHeadlessEdge(app.dashboardUrl, uiProfile);
     const idleUi = await pageSummary(ui.client);
     assert.equal(idleUi.phase, '等待开始');
@@ -141,13 +141,13 @@ test('端到端：点击登录 → 弹出 Edge → 手动登录 → 自动连播
     await evaluate(ui.client, `document.getElementById('primaryBtn').click(); true`);
     fs.writeFileSync(path.join(ARTIFACTS, 'e2e-clicked.txt'), `clicked primaryBtn at ${new Date().toISOString()}\n`, 'utf8');
 
-    // 点击后，真实弹出专用 Edge 窗口，并停在要求手动登录的登录页。
+    // 点击后，真实弹出专用 Chrome 窗口，并停在要求手动登录的登录页。
     const loginState = await waitFor(() => {
       const s = app.getState();
       return s.phase === 'login' && s.actions.primary && s.actions.primary.label === '回到登录窗口' ? s : null;
-    }, { timeout: 30000, label: '弹出 Edge 并进入登录状态' });
-    assert.ok(app.cdp && !app.cdp.closed, '应用应已连上专用 Edge 窗口');
-    assert.ok(listProfileEdgeProcesses(app.edgeDir).length > 0, '应存在课程专用 Edge 进程');
+    }, { timeout: 30000, label: '弹出 Chrome 并进入登录状态' });
+    assert.ok(app.cdp && !app.cdp.closed, '应用应已连上专用 Chrome 窗口');
+    assert.ok(listProfileEdgeProcesses(app.edgeDir).length > 0, '应存在课程专用 Chrome 进程');
     const loginInfo = await waitFor(async () => {
       const info = await evaluate(app.cdp, `({ href: location.href, ready: document.readyState, hasPassword: !!document.querySelector('input[type=password]'), title: document.title })`);
       return info.ready === 'complete' && info.hasPassword ? info : null;
@@ -252,12 +252,12 @@ test('端到端：点击登录 → 弹出 Edge → 手动登录 → 自动连播
       finalPhase: finalState.phase, finalUi, savedProgress, logTail: logger.recent().slice(-24)
     }, null, 2));
 
-    // 收尾：关闭控制台检查窗口和课程窗口；不留下专用 Edge 进程。
+    // 收尾：关闭控制台检查窗口和课程窗口；不留下专用 Chrome 进程。
     await ui.close(); ui = null;
     await app.stop();
     assert.equal(app.getState().phase, 'stopped');
-    await waitFor(() => listProfileEdgeProcesses(app.edgeDir).length === 0 ? true : null, { timeout: 8000, label: '退出后无课程 Edge 残留' });
-    await waitFor(() => listProfileEdgeProcesses(uiProfile).length === 0 ? true : null, { timeout: 8000, label: '退出后无控制台 Edge 残留' });
+    await waitFor(() => listProfileEdgeProcesses(app.edgeDir).length === 0 ? true : null, { timeout: 8000, label: '退出后无课程 Chrome 残留' });
+    await waitFor(() => listProfileEdgeProcesses(uiProfile).length === 0 ? true : null, { timeout: 8000, label: '退出后无控制台 Chrome 残留' });
     logger.info('端到端自检完成：全部断言通过');
     console.log('E2E OK', JSON.stringify({ visited, phases: [...seenPhases], screenshots: fs.readdirSync(ARTIFACTS).filter(f => f.endsWith('.png')) }));
   } catch (e) {

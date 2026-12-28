@@ -1,84 +1,33 @@
-# SYSU LMS 自动连播脚本
+# SYSU LMS Auto · macOS 版
 
-> **仅作分享。** 这里只是把自己用的一段 Tampermonkey 脚本放出来，供参考，不承诺维护、不提供技术支持。
+本项目基于 [JChan20071206/sysu-Mental-health-course](https://github.com/JChan20071206/sysu-Mental-health-course) 的 [fe0406f](https://github.com/JChan20071206/sysu-Mental-health-course/commit/fe0406f53d40d57df67bb13fac1cc4ad6a7df2a2) 修改，为 **Apple 芯片 Mac** 增加 macOS 桌面应用支持。感谢原作者提供连播脚本和桌面控制台。Windows 用户请使用[原项目的发布版本](https://github.com/JChan20071206/sysu-Mental-health-course/releases)。
 
-## 桌面版：直接运行 exe，不用装油猴
+## macOS 适配
 
-在 [GitHub Releases](https://github.com/JChan20071206/sysu-Mental-health-course/releases/latest) 下载 **`SYSU-LMS-Auto.exe`**（约 83 MB，Windows 10/11 x64，自带运行环境，无需安装 Node 或 Tampermonkey，也无需管理员权限；发布页另附 SHA-256 校验文件）。
+- 新增原生启动器和 .app 打包脚本，应用内置 Node.js。
+- 使用 Google Chrome 的独立配置目录打开控制台和课程，保留日常浏览器设置。
+- 适配 macOS 的数据目录、提示框、重复启动和专用窗口退出流程。
 
-1. 双击下载的 `SYSU-LMS-Auto.exe`，会打开深绿色的“SYSU LMS Auto”控制台。
-2. 点击 **登录并开始**。程序会弹出一个专用 Edge 窗口（独立配置目录，不干扰日常 Edge）。
-3. 如显示中山大学统一身份认证，请在弹窗里**手动登录**（密码或扫码）；程序不会读取或保存你的密码。
-4. 登录成功后会自动回到 LMS 课程页，原脚本开始按原有逻辑播放/连播；控制台会显示当前集、进度和日志。
-5. 全部完成后控制台显示“这一轮，全部完成”。要停止请点控制台里的 **退出程序**。
+沿用上游 v7.1.1 脚本，默认 64 集。视频以正常速度播放，结束时若进度不足 100% 会重播，达到 100% 后等待 3 秒切换下一集。跳过预设非视频页，单集超过 30 分钟未完成会暂停。请遵守课程规定，以 LMS 实际记录为准。
 
-首次双击看到 Windows SmartScreen 提示时，选 **更多信息 → 仍要运行**（exe 未做代码签名）。日志、配置、进度和专用 Edge 的用户数据都在 `%LOCALAPPDATA%\SYSU-LMS-Auto\`。如果学校登录已过期或重启后仍停在登录页，在专用 Edge 窗口里再手动登录一次即可。
+## 构建与使用
 
-> 原脚本的“播完自动下一集”逻辑保持不变，不伪造进度。若你的账号早已刷完，脚本会快速跳过页面原本已显示 100% 的集数，这是正常现象。
->
-> 详细说明、配置、排障、构建方法与测试范围见 [`desktop/README.md`](desktop/README.md)。不想用 exe 的，下面仍保留原来 Tampermonkey 脚本的使用方式。
+在 Apple 芯片 Mac 上安装 Google Chrome、Xcode Command Line Tools、Python 3 和官方 Node.js 24 arm64 二进制发行包（保留 bin 同级的 LICENSE）。在仓库根目录执行以下命令，无需 npm install。
 
-## 这是什么
-
-中山大学 LMS（Moodle）上 `mod/fsresource` 类型课程视频的**自动连播**脚本。
-
-它做的事情只有四件：
-
-1. 打开当前集，正常播放（**1 倍速**）
-2. 播完后自动从头再播一遍 —— 该平台按「累计观看时长 ÷ 总时长」判定完成，单遍通常只记到 80%~84%
-3. 页面上的「播放进度」到达 100% 后，自动跳到下一集
-4. 遇到指定的非视频页面，直接跳过
-
-它**不修改任何观看数据**，不伪造进度，不跳时间轴，只是把「播完点下一集」这个动作自动化了。
-
-## 无法改倍速
-
-**这个播放器锁定了播放速率。** 给 `<video>` 设置 `playbackRate` 会被播放器按回 1.0，脚本里做倍速是无效的，所以干脆没有做。
-
-也就是说，单集耗时约等于「视频时长 × 1.2」，压不下去。
-
-## 课程链接
-
-https://lms.sysu.edu.cn/course/view.php?id=1005567
-
-## 后续改动怎么做
-
-集数不是一条条写死的，而是**按 id 递增生成**的。所有需要改的东西都在脚本开头的「配置区」：
-
-```js
-const START_ID = 2144919;   // 第一集的 id
-const END_ID   = 2144985;   // 最后一集的 id
-const SKIP_IDS = [2144930, 2144944, 2144966];   // 非视频页，跳过
-
-const BASE = 'https://lms.sysu.edu.cn/mod/fsresource/view.php?id=';
+```bash
+bash macos/build.sh
+open "desktop/release/SYSU LMS Auto.app"
 ```
 
-对应关系：
+应用在本地签名，未经 Apple 公证。也可双击构建出的应用，点击「登录并开始」，在专用 Chrome 窗口中手动完成学校统一身份认证。保持电脑唤醒和联网。关闭控制台后可以再次双击应用找回窗口，停止时请点击「退出程序」。
 
-| 变化 | 改哪里 |
-|---|---|
-| 课程或链接变了（域名、路径不同） | 改 `BASE` |
-| 集数区间变了 | 只改 `START_ID` / `END_ID` 两个数字 |
-| 多了非视频页面 | 把它的 id 加进 `SKIP_IDS` |
+配置、进度、日志和浏览器登录状态保存在 `~/Library/Application Support/SYSU-LMS-Auto/`，请勿分享该目录。可修改 config.json 的 startId、endId、skipIds 和 mute。保留上游字段 edgePath，用于指定 Chrome 可执行文件，默认自动查找。
 
-**其余逻辑完全不用动。** 当前区间 `2144919 ~ 2144985` 共 67 个 id，剔除 3 个非视频页，实际 64 集。
+## 测试
 
-## 使用
+```bash
+cd desktop
+npm test
+```
 
-1. 浏览器安装 Tampermonkey
-2. 新建脚本，把 `sysu-lms-auto-next.user.js` 全文粘进去，保存
-3. 登录 LMS，打开任意一集，脚本自动接管
-4. 右下角会出现面板，显示 `第 3/64 集 · 84% · 240/286s` 这样的状态
-
-正常工作时，面板上的百分比会随时间往上走，到 100% 后约 3 秒自动跳到下一集。
-
-## 已知限制
-
-- 播放器若在**跨域 iframe** 内，脚本读不到 `<video>`，此时只能依据页面进度判断，跳转仍正常，但无法控制播放
-- 某集补到 100% 后卡住不动，点面板上的「强制下一集」即可
-- 单集超过 30 分钟仍未满 100%，脚本会自动暂停，避免无限循环
-- 需要登录态；脚本本身不涉及任何账号或凭据
-
-## 免责
-
-仅作技术分享。使用者需自行确认所在学校/单位的相关规定，因使用本脚本产生的任何后果由使用者自行承担。
+测试使用本机 Chrome 和模拟 LMS，涵盖登录跳转、连播、进度保存及退出。没有使用真实学校账号验证，Intel Mac 尚未测试。

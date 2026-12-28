@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * 真实站行为回归（真实 Microsoft Edge）：
+ * 真实站行为回归（真实 Google Chrome）：
  * - 未登录访问课程 URL 时，LMS 返回 200 的“此课程目前并不对学生开放”访客页，
  *   页里含隐藏的 password 输入框，且没有 video；
  * - 旧逻辑会把访客页误判为登录页、原脚本还会把它当无视频页自动跳过；
@@ -40,7 +40,7 @@ async function waitFor(check, options = {}) {
 }
 
 test('访客提示页：不自动跳过 → 自动去登录入口 → 手动登录 → 回首页后自动返回课程并连播完成', { timeout: 150000 }, async () => {
-  assert.ok(EDGE, '本机应安装 Microsoft Edge');
+  assert.ok(EDGE, '本机应安装 Google Chrome');
   fs.mkdirSync(ARTIFACTS, { recursive: true });
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sysu-guest-home-'));
   const lms = await startMockLms({ videoRate: 135, noVideoIds: [105], guestNotice: true, homeAfterLogin: true });
@@ -68,7 +68,7 @@ test('访客提示页：不自动跳过 → 自动去登录入口 → 手动登�
     assert.deepEqual(lms.guestVisits.map(x => x.id), [101]);
     assert.equal(lms.visitedIds.length, 0, '未登录时不应加载任何课程视频页');
     assert.equal(lms.loginVisits[0].returnUrl, lms.courseOrigin + '/', '模拟场景：登录后只回到 LMS 首页');
-    assert.ok(listProfileEdgeProcesses(app.edgeDir).length > 0, '应存在课程专用 Edge 进程');
+    assert.ok(listProfileEdgeProcesses(app.edgeDir).length > 0, '应存在课程专用 Chrome 进程');
 
     const loginTarget = await waitFor(async () => {
       const list = await fetchJson(`${app.endpoint}/json/list`, 2000);
@@ -89,7 +89,7 @@ test('访客提示页：不自动跳过 → 自动去登录入口 → 手动登�
     assert.ok(targetInfo.href.startsWith(lms.loginOrigin + '/login'));
     assert.equal(lms.submitted.length, 0);
 
-    // 模拟用户手动输入账密并点击登录（一个独立的实际 Edge 登录页）。
+    // 模拟用户手动输入账密并点击登录（一个独立的实际 Chrome 登录页）。
     const manual = await CdpClient.connect(loginTarget.webSocketDebuggerUrl, 5000);
     try {
       const submitted = await evaluate(manual, `(() => {

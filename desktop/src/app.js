@@ -76,7 +76,7 @@ function finiteOrNull(value) {
 function openExternalUrl(url) {
   return new Promise(resolve => {
     try {
-      const child = spawn('rundll32.exe', ['url.dll,FileProtocolHandler', url], { detached: true, stdio: 'ignore', windowsHide: true });
+      const child = spawn('/usr/bin/open', [url], { detached: true, stdio: 'ignore', windowsHide: true });
       child.once('error', () => resolve(false));
       child.once('spawn', () => { child.unref(); resolve(true); });
     } catch (e) { resolve(false); }
@@ -122,7 +122,7 @@ class AutoApp {
     this._noSnapshotSince = 0;
     this._exitResolve = null;
     this._exitPromise = new Promise(resolve => { this._exitResolve = resolve; });
-    this.edgeDir = path.join(this.homeDir, 'edge-profile');
+    this.edgeDir = path.join(this.homeDir, 'chrome-profile');
     this.uiProfileDir = path.join(this.homeDir, 'dashboard-profile');
   }
 
@@ -276,21 +276,20 @@ class AutoApp {
 
     this.running = true;
     const ready = this.saved
-      ? '已找到上次保存的进度。点击“登录并开始”，会弹出专用 Edge 窗口并继续上次的课程；如需登录，在窗口中手动完成即可。'
-      : '点击“登录并开始”，会弹出专用 Edge 窗口并打开课程。首次使用请在窗口中完成统一身份认证登录，登录成功后会自动回到课程并开始播放。';
+      ? '已找到上次保存的进度。点击“登录并开始”，会弹出专用 Chrome 窗口并继续上次的课程；如需登录，在窗口中手动完成即可。'
+      : '点击“登录并开始”，会弹出专用 Chrome 窗口并打开课程。首次使用请在窗口中完成统一身份认证登录，登录成功后会自动回到课程并开始播放。';
     this._setPhase('idle', ready);
   }
 
   _openDashboardWindow() {
     const edge = this.edgePath || findEdge(this.config.edgePath, this.log);
-    if (!edge) return;
+    if (!edge) return openExternalUrl(this.dashboardUrl);
     try {
       const args = [
         `--app=${this.dashboardUrl}`,
         `--user-data-dir=${this.uiProfileDir}`,
         '--no-first-run',
         '--no-default-browser-check',
-        '--disable-features=msEdgeSidebarV2',
         '--window-size=1180,860'
       ];
       const child = spawn(edge, args, { detached: true, stdio: 'ignore', windowsHide: false });
@@ -303,10 +302,10 @@ class AutoApp {
   }
 
   async _connectUnlocked(targetUrl) {
-    this._setPhase('launching', '正在启动专用 Edge 窗口…');
+    this._setPhase('launching', '正在启动专用 Chrome 窗口…');
     const edgePath = findEdge(this.config.edgePath, this.log);
     if (!edgePath) {
-      throw new Error('未找到 Microsoft Edge。请先安装 Edge，或在 config.json 的 edgePath 中填写 msedge.exe 的完整路径。');
+      throw new Error('未找到 Google Chrome。请先安装 Chrome，或在 config.json 的 edgePath 中填写 Chrome 可执行文件 的完整路径。');
     }
     this.edgePath = edgePath;
     const launched = await launchDedicatedEdge({ edgePath, profileDir: this.edgeDir, log: this.log, timeoutMs: 30000 });
@@ -314,7 +313,7 @@ class AutoApp {
     this.endpoint = launched.endpoint;
     const version = await fetchJson(`${this.endpoint}/json/version`, 3000);
     this.edgeInfo.version = version;
-    this.log.info(`专用 Edge 已就绪：${version.Browser || launched.browser}`);
+    this.log.info(`专用 Chrome 已就绪：${version.Browser || launched.browser}`);
 
     let pages = [];
     try { pages = await fetchJson(`${this.endpoint}/json/list`, 3000); } catch (e) { pages = []; }
@@ -346,7 +345,7 @@ class AutoApp {
       this.injected = true;
     } catch (e) {
       this._closeCdp();
-      throw new Error(`连接专用 Edge 页面失败：${e.message}`);
+      throw new Error(`连接专用 Chrome 页面失败：${e.message}`);
     }
   }
 
@@ -428,7 +427,7 @@ class AutoApp {
       if (url === 'about:blank' || url === '' || (age < 1200 && probe.readyState === 'loading')) {
         this._setPhase('loading', '正在打开课程页面…');
       } else {
-        this._setPhase('login', '请在 Edge 窗口中完成统一身份认证登录。登录成功并回到课程页面后会自动继续，无需再次操作本程序。');
+        this._setPhase('login', '请在 Chrome 窗口中完成统一身份认证登录。登录成功并回到课程页面后会自动继续，无需再次操作本程序。');
       }
       return;
     }
@@ -439,7 +438,7 @@ class AutoApp {
       return;
     }
     if (probe.authPage || probe.hasPassword) {
-      this._setPhase('login', '请在 Edge 窗口中完成统一身份认证（NetID 登录或扫码）。登录成功后会自动回到课程并开始播放。');
+      this._setPhase('login', '请在 Chrome 窗口中完成统一身份认证（NetID 登录或扫码）。登录成功后会自动回到课程并开始播放。');
       return;
     }
     if (probe.bootError) {
@@ -489,7 +488,7 @@ class AutoApp {
 
     if (!valid) {
       if (this._returnToCourseAfterLogin(url)) return;
-      this._setPhase('outside', '当前 Edge 页面不在已配置的课程范围内，自动操作未运行。点击“打开课程页面”回到课程。');
+      this._setPhase('outside', '当前 Chrome 页面不在已配置的课程范围内，自动操作未运行。点击“打开课程页面”回到课程。');
       return;
     }
 
@@ -510,7 +509,7 @@ class AutoApp {
     } else if (snap.halted) {
       this._setPhase('halted', `脚本已暂停当前集：${snap.lastLog || '达到单集等待上限'}。确认后可以重新载入当前集继续。`);
     } else if (snap.lastPlayError) {
-      this._setPhase('blocked', `自动播放被 Edge 拦截（${snap.lastPlayError}）。请点击一次 Edge 窗口中的视频播放按钮，或在 config.json 设置 "mute": true 后重启本程序。`);
+      this._setPhase('blocked', `自动播放被 Chrome 拦截（${snap.lastPlayError}）。请点击一次 Chrome 窗口中的视频播放按钮，或在 config.json 设置 "mute": true 后重启本程序。`);
     } else if (!snap.videoCount) {
       this._setPhase('waiting', snap.lastLog || '正在等待视频加载…');
     } else if (snap.paused) {
@@ -564,13 +563,13 @@ class AutoApp {
     this._pollErrors = 0;
     this._closeCdp();
     if (!this.endpoint) {
-      this._setPhase('closed', '课程窗口已关闭。点击“打开课程页面”会重新打开 Edge 并恢复上次进度。');
+      this._setPhase('closed', '课程窗口已关闭。点击“打开课程页面”会重新打开 Chrome 并恢复上次进度。');
       return;
     }
     let alive = false;
     try { await fetchJson(`${this.endpoint}/json/version`, 1500); alive = true; } catch (e) {}
     if (!alive) {
-      this._setPhase('closed', '课程窗口已关闭。点击“打开课程页面”会重新打开 Edge 并恢复上次进度。');
+      this._setPhase('closed', '课程窗口已关闭。点击“打开课程页面”会重新打开 Chrome 并恢复上次进度。');
       return;
     }
     try {
@@ -612,7 +611,7 @@ class AutoApp {
       await this._attachPage(page);
       await this._navigateUnlocked(url);
     } catch (e) {
-      this.log.warn(`复用课程标签页失败，重新启动专用 Edge：${e.message}`);
+      this.log.warn(`复用课程标签页失败，重新启动专用 Chrome：${e.message}`);
       this._closeCdp();
       this.targetId = null;
       this.endpoint = null;
@@ -745,7 +744,7 @@ class AutoApp {
       this.server = null;
       try { await server.close(); } catch (e) {}
     }
-    try { await this._shutdownEdge(); } catch (e) { this.log.warn(`关闭专用 Edge 失败：${e.message}`); }
+    try { await this._shutdownEdge(); } catch (e) { this.log.warn(`关闭专用 Chrome 失败：${e.message}`); }
     if (this.openDashboardWindow) {
       try {
         await sleep(900);

@@ -292,7 +292,7 @@ test('进度存储：原子写入后可恢复，损坏文件被忽略', () => {
 });
 
 test('数据目录规则与日志缓冲', () => {
-  assert.equal(resolveHomeDir({ LOCALAPPDATA: 'C:\\Users\\x\\AppData\\Local' }), path.join('C:\\Users\\x\\AppData\\Local', 'SYSU-LMS-Auto'));
+  assert.equal(resolveHomeDir({}), path.join(os.homedir(), 'Library', 'Application Support', 'SYSU-LMS-Auto'));
   assert.equal(resolveHomeDir({ LOCALAPPDATA: 'C:\\Users\\x\\AppData\\Local', SYSU_LMS_AUTO_HOME: 'D:\\custom' }), path.resolve('D:\\custom'));
   const dir = tempDir('sysu-log-');
   try {
