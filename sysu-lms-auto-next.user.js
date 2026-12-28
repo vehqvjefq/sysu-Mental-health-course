@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         SYSU LMS 自动连播（fsresource）
 // @namespace    local.sysu.lms
-// @version      7.0
-// @description  中山大学 LMS 的 fsresource 视频自动连播：播完重播一遍补足观看时长，进度到 100% 自动切下一集
+// @version      7.1.1
+// @description  中山大学 LMS 的 fsresource 视频自动连播：播完重播一遍补足观看时长，进度到 100% 自动切下一集；访客/未登录提示页不会自动跳过
 // @match        https://lms.sysu.edu.cn/*
 // @grant        none
 // @run-at       document-idle
@@ -13,18 +13,32 @@
 
   /* ==================== 配置区（只改这里） ==================== */
 
-  const MUTE = false;           // 自动播放被浏览器拦截时改成 true
+  const DEFAULTS = {
+    mute: false,            // 自动播放被浏览器拦截时改成 true
+    startId: 2144919,       // 第一集的 id
+    endId: 2144985,         // 最后一集的 id
+    skipIds: [2144930, 2144944, 2144966],   // 非视频页，直接跳过
+    base: 'https://lms.sysu.edu.cn/mod/fsresource/view.php?id=',
+    tail: '&forceview=1',
+    jumpDelay: 3000,        // 进度满 100% 后等 3 秒再跳
+    maxMin: 30,             // 单集超 30 分钟仍未满 100% 则暂停
+    noVideoWait: 15000      // 无视频页面等 15 秒后跳过
+  };
 
-  const START_ID = 2144919;     // 第一集的 id
-  const END_ID   = 2144985;     // 最后一集的 id
-  const SKIP_IDS = [2144930, 2144944, 2144966];   // 非视频页，直接跳过
-
-  const BASE = 'https://lms.sysu.edu.cn/mod/fsresource/view.php?id=';
-  const TAIL = '&forceview=1';
-
-  const JUMP_DELAY    = 3000;   // 进度满 100% 后等 3 秒再跳
-  const MAX_MIN       = 30;     // 单集超 30 分钟仍未满 100% 则暂停
-  const NO_VIDEO_WAIT = 15000;  // 无视频页面等 15 秒后跳过
+  // 桌面版外壳会注入同名覆盖配置；用 Tampermonkey 直接运行时为空，沿用 DEFAULTS。
+  const EXT = (window.__SYSU_LMS_AUTO_CONFIG__ && typeof window.__SYSU_LMS_AUTO_CONFIG__ === 'object')
+    ? window.__SYSU_LMS_AUTO_CONFIG__ : {};
+  const opt = (key, fallback) => (EXT[key] !== undefined ? EXT[key] : fallback);
+  const MUTE = Boolean(opt('mute', DEFAULTS.mute));
+  const START_ID = Number(opt('startId', DEFAULTS.startId));
+  const END_ID = Number(opt('endId', DEFAULTS.endId));
+  const SKIP_IDS = Array.isArray(opt('skipIds', DEFAULTS.skipIds))
+    ? opt('skipIds', DEFAULTS.skipIds).map(Number) : DEFAULTS.skipIds;
+  const BASE = String(opt('base', DEFAULTS.base));
+  const TAIL = String(opt('tail', DEFAULTS.tail));
+  const JUMP_DELAY = Number(opt('jumpDelay', DEFAULTS.jumpDelay));
+  const MAX_MIN = Number(opt('maxMin', DEFAULTS.maxMin));
+  const NO_VIDEO_WAIT = Number(opt('noVideoWait', DEFAULTS.noVideoWait));
 
   /* ========================================================== */
 
@@ -54,7 +68,14 @@
   btn.onclick = () => goNext(true);
   box.append(line, btn);
 
-  const log = m => { line.textContent = m; console.log('[SYSU]', m); };
+  const runtime = { logSeq: 0, lastLog: '', lastLogAt: 0, lastPlayError: '', bootedAt: Date.now() };
+  const log = m => {
+    runtime.logSeq++;
+    runtime.lastLog = m;
+    runtime.lastLogAt = Date.now();
+    line.textContent = m;
+    console.log('[SYSU]', m);
+  };
 
   /* ---------- 读取页面上的播放进度 ---------- */
   function readProgress() {
@@ -77,8 +98,25 @@
     return out;
   }
 
+  /* ---------- 未登录提示页保护 ----------
+   * 真实 LMS 在未登录时不会跳转到登录页，而是返回一个含隐藏登录表单的访客页，
+   * 主内容为“此课程目前并不对学生开放”。这种页面没有 video，若不拦截，
+   * 原有的无视频自动跳过逻辑会把整段课程逐集掠过去，用户也来不及点“登录”。
+   */
+  function loginRequired() {
+    try {
+      if (!document.body) return false;
+      if (document.body.classList && document.body.classList.contains('notloggedin')) return true;
+      const info = document.querySelector('.logininfo');
+      if (info && /访客帐号|尚未登录/.test(info.textContent || '')) return true;
+      const notice = document.querySelector('#notice');
+      if (notice && /并不对学生开放/.test(notice.textContent || '')) return true;
+    } catch (e) {}
+    return false;
+  }
+
   /* ---------- 跳转下一集 ---------- */
-  let jumped = false, halted = false;
+  let jumped = false, halted = false, done = false, userPaused = false;
 
   function goNext(force) {
     if (halted && !force) return;
@@ -87,7 +125,16 @@
     const id = currentId();
     const i = EPISODES.findIndex(e => e.id === id);
     if (i === -1) { log('id=' + id + ' 不在区间内'); return; }
-    if (i + 1 >= EPISODES.length) { log('已是最后一集，全部完成'); return; }
+    if (i + 1 >= EPISODES.length) {
+      if (!done) log('已是最后一集，全部完成');
+      done = true;
+      halted = true;
+      try {
+        const v = allVideos(document)[0];
+        if (v) { v.loop = false; v.pause(); }
+      } catch (e) {}
+      return;
+    }
 
     jumped = true;
     const url = EPISODES[i + 1].url;
@@ -104,7 +151,13 @@
   let noVideoSince = 0;
 
   function tick() {
+    if (userPaused) return;
     if (halted) return;
+    if (loginRequired()) {
+      const m = '尚未登录：请先完成登录，脚本不会跳过此页';
+      if (runtime.lastLog !== m) log(m);
+      return;
+    }
 
     const id = currentId();
     const idx = EPISODES.findIndex(e => e.id === id);
@@ -135,7 +188,14 @@
     if (hasP && !v.loop) v.loop = true;
     if (!hasP && v.loop) v.loop = false;
 
-    if (v.paused && !v.ended) v.play().catch(() => {});
+    if (v.paused && !v.ended) {
+      const played = v.play();
+      if (played && typeof played.catch === 'function') {
+        played.catch(err => { runtime.lastPlayError = String((err && err.message) || err); });
+      }
+    } else if (!v.paused) {
+      runtime.lastPlayError = '';
+    }
 
     if (!v.dataset.sysuEnd) {
       v.dataset.sysuEnd = '1';
@@ -161,10 +221,68 @@
   if (isTop) {
     window.addEventListener('message', e => {
       const u = e.data && e.data.__sysu_next;
-      if (typeof u === 'string') location.href = u;
+      // 只接受脚本自己生成的下一集地址，避免页面里的其他 iframe 把页面带到任意地址。
+      if (typeof u === 'string' && EPISODES.some(item => item.url === u)) location.href = u;
     });
     document.body.appendChild(box);
   }
+
+  /* ---------- 可选的桌面版状态接口（Tampermonkey 直接使用时无副作用） ---------- */
+  function snapshot() {
+    const id = currentId();
+    const idx = EPISODES.findIndex(e => e.id === id);
+    const p = readProgress();
+    let v = null;
+    try { v = allVideos(document)[0] || null; } catch (e) {}
+    const num = (value, digits) => (value !== null && value !== undefined && isFinite(value))
+      ? (digits ? Math.round(value * Math.pow(10, digits)) / Math.pow(10, digits) : value) : null;
+    return {
+      href: location.href,
+      title: document.title,
+      id: isFinite(id) ? id : null,
+      index: idx,
+      total: EPISODES.length,
+      progress: num(p, 2),
+      currentTime: v ? num(v.currentTime, 2) : null,
+      duration: v ? num(v.duration, 2) : null,
+      paused: v ? Boolean(v.paused) : null,
+      ended: v ? Boolean(v.ended) : null,
+      muted: v ? Boolean(v.muted) : null,
+      loop: v ? Boolean(v.loop) : null,
+      videoCount: v ? 1 : 0,
+      halted,
+      jumped,
+      done,
+      userPaused,
+      isTop,
+      hasPasswordField: Boolean(document.querySelector('input[type="password"]')),
+      lastLog: runtime.lastLog,
+      lastLogAt: runtime.lastLogAt,
+      logSeq: runtime.logSeq,
+      lastPlayError: runtime.lastPlayError,
+      bootedAt: runtime.bootedAt,
+      now: Date.now()
+    };
+  }
+
+  window.__SYSU_LMS_AUTO__ = {
+    version: '7.1.0',
+    snapshot,
+    forceNext: () => goNext(true),
+    setPaused: value => {
+      userPaused = Boolean(value);
+      let v = null;
+      try { v = allVideos(document)[0] || null; } catch (e) {}
+      if (userPaused) {
+        if (v && !v.paused) { try { v.pause(); } catch (e) {} }
+        log('已暂停（手动）');
+      } else {
+        runtime.lastPlayError = '';
+        tick();
+      }
+      return userPaused;
+    }
+  };
 
   setInterval(tick, 1000);
 })();

@@ -2,6 +2,22 @@
 
 > **仅作分享。** 这里只是把自己用的一段 Tampermonkey 脚本放出来，供参考，不承诺维护、不提供技术支持。
 
+## 桌面版：直接运行 exe，不用装油猴
+
+在 [GitHub Releases](https://github.com/JChan20071206/sysu-Mental-health-course/releases/latest) 下载 **`SYSU-LMS-Auto.exe`**（约 83 MB，Windows 10/11 x64，自带运行环境，无需安装 Node 或 Tampermonkey，也无需管理员权限；发布页另附 SHA-256 校验文件）。
+
+1. 双击下载的 `SYSU-LMS-Auto.exe`，会打开深绿色的“SYSU LMS Auto”控制台。
+2. 点击 **登录并开始**。程序会弹出一个专用 Edge 窗口（独立配置目录，不干扰日常 Edge）。
+3. 如显示中山大学统一身份认证，请在弹窗里**手动登录**（密码或扫码）；程序不会读取或保存你的密码。
+4. 登录成功后会自动回到 LMS 课程页，原脚本开始按原有逻辑播放/连播；控制台会显示当前集、进度和日志。
+5. 全部完成后控制台显示“这一轮，全部完成”。要停止请点控制台里的 **退出程序**。
+
+首次双击看到 Windows SmartScreen 提示时，选 **更多信息 → 仍要运行**（exe 未做代码签名）。日志、配置、进度和专用 Edge 的用户数据都在 `%LOCALAPPDATA%\SYSU-LMS-Auto\`。如果学校登录已过期或重启后仍停在登录页，在专用 Edge 窗口里再手动登录一次即可。
+
+> 原脚本的“播完自动下一集”逻辑保持不变，不伪造进度。若你的账号早已刷完，脚本会快速跳过页面原本已显示 100% 的集数，这是正常现象。
+>
+> 详细说明、配置、排障、构建方法与测试范围见 [`desktop/README.md`](desktop/README.md)。不想用 exe 的，下面仍保留原来 Tampermonkey 脚本的使用方式。
+
 ## 这是什么
 
 中山大学 LMS（Moodle）上 `mod/fsresource` 类型课程视频的**自动连播**脚本。

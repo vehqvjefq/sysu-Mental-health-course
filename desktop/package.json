@@ -1,0 +1,20 @@
+{
+  "name": "sysu-lms-auto-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SYSU LMS 自动连播 Windows 桌面版（Node SEA + 专用 Edge + CDP 注入）",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "build": "node tools/build.js",
+    "test": "node --test test/unit.test.js",
+    "test:e2e": "node --test test/e2e.test.js test/guest-flow.test.js",
+    "test:packaged": "node --test test/packaged-e2e.test.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "postject": "1.0.0-alpha.6",
+    "rcedit": "4.0.1"
+  }
+}

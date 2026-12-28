@@ -1,0 +1,11 @@
+# 本地构建工具与外部参考项目
+.build-tools/
+_research/
+
+# 发布用可执行文件/构建产物（通过 GitHub Releases 分发）
+/*.exe
+/desktop/release/
+/desktop/node_modules/
+
+# 端到端测试产物（日志、截图和本机临时配置）
+/desktop/test-artifacts/

@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>SYSU LMS Auto · 自动连播控制台</title>
+<style>
+  :root {
+    --bg: #07100d;
+    --panel: rgba(17, 30, 26, .78);
+    --panel-strong: rgba(22, 39, 33, .92);
+    --line: rgba(164, 220, 194, .14);
+    --line-strong: rgba(164, 220, 194, .24);
+    --text: #f0f6f2;
+    --muted: #9fb4a9;
+    --faint: #6e867b;
+    --accent: #5ee59a;
+    --accent-ink: #06210f;
+    --danger: #ff8e7a;
+    --radius: 24px;
+    --shadow: 0 24px 80px rgba(0, 0, 0, .38);
+    --font: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { min-width: 330px; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    color: var(--text);
+    background:
+      radial-gradient(1100px 600px at 88% -10%, rgba(38, 128, 88, .36), transparent 62%),
+      radial-gradient(850px 500px at -10% 24%, rgba(38, 98, 132, .22), transparent 65%),
+      linear-gradient(160deg, #08120e 0%, #07100d 45%, #050b09 100%);
+    font-family: var(--font);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: .38;
+    background-image: linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px);
+    background-size: 52px 52px;
+    mask-image: radial-gradient(ellipse at 50% 0%, #000 35%, transparent 78%);
+  }
+  .orb { position: fixed; border-radius: 50%; filter: blur(95px); opacity: .25; pointer-events: none; }
+  .orb-a { width: 340px; height: 340px; right: 5%; top: 32%; background: #26c281; animation: float 11s ease-in-out infinite alternate; }
+  .orb-b { width: 280px; height: 280px; left: 2%; bottom: 3%; background: #3a8fce; animation: float 14s ease-in-out -4s infinite alternate-reverse; }
+  @keyframes float { to { transform: translate3d(22px, -28px, 0) scale(1.08); } }
+  @media (prefers-reduced-motion: reduce) { .orb { animation: none; } * { transition: none !important; } }
+
+  .shell { position: relative; max-width: 1120px; margin: 0 auto; padding: 30px 28px 42px; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 24px; }
+  .brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
+  .logo {
+    width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; flex: none;
+    color: #072316; font-weight: 900; font-size: 23px; letter-spacing: -1px;
+    background: linear-gradient(145deg, #9cf6c1, #45c987);
+    box-shadow: 0 10px 28px rgba(80, 220, 150, .24), inset 0 1px 0 rgba(255,255,255,.55);
+  }
+  .brand-name { font-weight: 760; letter-spacing: -.2px; font-size: 16px; line-height: 1.25; }
+  .brand-sub { color: var(--muted); font-size: 12px; letter-spacing: 1.5px; margin-top: 2px; }
+  .top-right { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .conn-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px rgba(94,229,154,.12); flex: none; }
+  .conn-dot.offline { background: var(--danger); box-shadow: 0 0 0 4px rgba(255,142,122,.12); }
+  .chip { border: 1px solid var(--line-strong); color: #c7d8ce; border-radius: 999px; padding: 4px 10px; font-size: 11px; letter-spacing: .2px; background: rgba(255,255,255,.03); }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); backdrop-filter: blur(18px); }
+  .hero { padding: 34px 36px 28px; position: relative; overflow: hidden; }
+  .hero::after {
+    content: ""; position: absolute; width: 420px; height: 420px; border-radius: 50%; right: -160px; top: -220px;
+    background: radial-gradient(circle, color-mix(in srgb, var(--accent) 20%, transparent), transparent 68%); pointer-events: none; transition: background .5s;
+  }
+  .hero-top { position: relative; z-index: 1; display: flex; justify-content: space-between; gap: 36px; align-items: center; }
+  .status-block { min-width: 0; flex: 1; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 9px; color: var(--accent); font-size: 12px; font-weight: 700; letter-spacing: 1.3px; text-transform: uppercase; }
+  .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); animation: pulse 2s infinite; }
+  @keyframes pulse { 60% { box-shadow: 0 0 0 9px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+  h1 { margin: 12px 0 10px; font-size: clamp(30px, 4.1vw, 48px); line-height: 1.1; font-weight: 780; letter-spacing: -1.6px; }
+  .message { margin: 0; color: #b6c9be; font-size: 15px; max-width: 650px; min-height: 46px; overflow-wrap: anywhere; }
+  .progress-wrap { position: relative; width: 150px; height: 150px; flex: none; display: grid; place-items: center; }
+  .ring { width: 150px; height: 150px; transform: rotate(-90deg); overflow: visible; }
+  .ring circle { fill: none; stroke-width: 8; }
+  .ring .ring-bg { stroke: rgba(255,255,255,.075); }
+  .ring .ring-value { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 301.593; stroke-dashoffset: 301.593; transition: stroke-dashoffset .65s cubic-bezier(.2,.8,.2,1), stroke .4s; filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 42%, transparent)); }
+  .ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-top: 5px; }
+  .ring-number { font-size: 34px; font-weight: 760; letter-spacing: -1.5px; line-height: 1; font-variant-numeric: tabular-nums; }
+  .ring-unit { font-size: 13px; color: var(--muted); position: absolute; top: 80px; }
+  .ring-label { font-size: 11px; color: var(--faint); letter-spacing: 1px; position: absolute; bottom: 24px; }
+
+  .hero-course { display: flex; align-items: stretch; justify-content: space-between; gap: 18px; margin-top: 28px; padding-top: 22px; border-top: 1px solid var(--line); }
+  .course-info { min-width: 0; }
+  .label { color: var(--faint); font-size: 11px; font-weight: 650; letter-spacing: 1.3px; margin-bottom: 5px; }
+  .course-title { font-size: 16px; font-weight: 600; color: #e3eee8; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.45; max-width: 700px; }
+  .episode-badge { display: flex; align-items: baseline; gap: 6px; flex: none; padding: 9px 16px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255,255,255,.025); align-self: center; font-variant-numeric: tabular-nums; }
+  .episode-badge strong { font-size: 22px; font-weight: 720; letter-spacing: -.5px; }
+  .episode-badge span { color: var(--muted); font-size: 12px; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 24px; }
+  .btn { appearance: none; border: 1px solid transparent; border-radius: 12px; padding: 10px 18px; min-height: 42px; font: inherit; font-size: 14px; font-weight: 640; cursor: pointer; transition: transform .15s ease, background .2s ease, border-color .2s ease, opacity .2s ease; }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .btn:hover:not(:disabled) { transform: translateY(-1px); }
+  .btn:active:not(:disabled) { transform: translateY(0); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn-primary { background: var(--accent); color: var(--accent-ink); box-shadow: 0 10px 28px color-mix(in srgb, var(--accent) 18%, transparent); }
+  .btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, white); }
+  .btn-ghost { background: rgba(255,255,255,.04); color: #dbe8e1; border-color: var(--line-strong); }
+  .btn-ghost:hover:not(:disabled) { background: rgba(255,255,255,.075); }
+  .btn-quiet { margin-left: auto; color: var(--faint); background: transparent; padding-inline: 12px; }
+  .btn-quiet:hover:not(:disabled) { color: #d1ded7; background: rgba(255,255,255,.03); }
+  .toast { display: none; margin-top: 14px; border: 1px solid rgba(255,142,122,.35); background: rgba(255,142,122,.09); color: #ffd1c8; border-radius: 11px; padding: 9px 12px; font-size: 13px; overflow-wrap: anywhere; }
+  .toast.show { display: block; }
+
+  .grid { display: grid; grid-template-columns: minmax(0, 1.04fr) minmax(0, .96fr); gap: 18px; margin-top: 18px; }
+  .info-card, .log-card { padding: 24px 26px; min-width: 0; }
+  .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 17px; }
+  h2 { margin: 0; font-size: 15px; font-weight: 680; letter-spacing: .1px; }
+  .hint { color: var(--faint); font-size: 11px; white-space: nowrap; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; margin: 0; }
+  .stat { min-width: 0; }
+  dt { color: var(--faint); font-size: 11px; margin-bottom: 3px; letter-spacing: .4px; }
+  dd { margin: 0; font-size: 14px; color: #d9e7df; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .divider { height: 1px; background: var(--line); margin: 20px 0 18px; }
+  .live-log-head { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; letter-spacing: .5px; margin-bottom: 7px; }
+  .live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .live-log-text { min-height: 20px; color: #d3e2da; font-size: 13px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .live-progress-row { display: flex; align-items: center; gap: 12px; margin-top: 11px; }
+  .bar { height: 5px; flex: 1; border-radius: 999px; background: rgba(255,255,255,.075); overflow: hidden; }
+  .bar-fill { height: 100%; width: 0%; border-radius: inherit; background: var(--accent); transition: width .6s ease; }
+  .time-text { font-size: 11px; color: var(--faint); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .meta { margin-top: 18px; font-size: 11px; color: var(--faint); display: flex; gap: 4px; min-width: 0; }
+  .meta code { color: #90a89b; font: inherit; overflow-wrap: anywhere; }
+
+  .event-logs { list-style: none; margin: 0; padding: 0; max-height: 292px; overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(160,200,180,.25) transparent; }
+  .event-logs li { display: grid; grid-template-columns: 54px 1fr; gap: 9px; padding: 8px 0; border-bottom: 1px solid rgba(164,220,194,.075); font-size: 12px; line-height: 1.55; align-items: start; }
+  .event-logs li:last-child { border-bottom: 0; }
+  .event-time { color: var(--faint); font-variant-numeric: tabular-nums; padding-top: 1px; white-space: nowrap; }
+  .event-message { color: #bdcfc5; overflow-wrap: anywhere; }
+  .event-message.warn { color: #f2d08f; }
+  .event-message.error { color: #ffafa3; }
+  .empty { color: var(--faint); font-size: 12px; padding: 14px 0; }
+
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 18px; }
+  .step { display: flex; gap: 12px; padding: 4px 3px; min-width: 0; }
+  .step-no { color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: 1px; padding-top: 2px; opacity: .78; }
+  .step b { font-size: 12.5px; font-weight: 650; color: #d9e7df; }
+  .step p { margin: 3px 0 0; color: var(--faint); font-size: 12px; line-height: 1.65; }
+  footer { color: #5f766b; font-size: 11px; text-align: center; margin-top: 28px; letter-spacing: .2px; }
+
+  @media (max-width: 780px) {
+    .shell { padding: 20px 16px 30px; }
+    .hero { padding: 24px 22px 22px; }
+    .hero-top { gap: 16px; }
+    .progress-wrap, .ring { width: 116px; height: 116px; }
+    .ring-number { font-size: 27px; }
+    .ring-unit { top: 62px; }
+    .ring-label { bottom: 17px; font-size: 10px; }
+    .grid { grid-template-columns: 1fr; }
+    .steps { grid-template-columns: 1fr; gap: 14px; }
+    .top-right .chip { display: none; }
+    .btn-quiet { margin-left: 0; }
+  }
+  @media (max-width: 480px) {
+    .hero-top { align-items: flex-start; }
+    .progress-wrap, .ring { width: 94px; height: 94px; }
+    .ring-number { font-size: 23px; }
+    .ring-unit { top: 50px; font-size: 11px; }
+    .ring-label { bottom: 10px; font-size: 9px; }
+    h1 { font-size: 29px; letter-spacing: -1px; }
+    .hero-course { flex-direction: column; gap: 14px; }
+    .episode-badge { align-self: flex-start; }
+    .stats { grid-template-columns: 1fr 1fr; gap: 12px; }
+    .card-head { align-items: flex-start; flex-direction: column; gap: 3px; }
+    .topbar { align-items: flex-start; }
+    .top-right { font-size: 11px; padding-top: 5px; }
+  }
+</style>
+</head>
+<body>
+<div class="orb orb-a" aria-hidden="true"></div>
+<div class="orb orb-b" aria-hidden="true"></div>
+<main class="shell">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">S</div>
+      <div>
+        <div class="brand-name">SYSU LMS Auto</div>
+        <div class="brand-sub">自动连播控制台</div>
+      </div>
+    </div>
+    <div class="top-right">
+      <span id="connDot" class="conn-dot"></span>
+      <span id="connText">本地服务连接中…</span>
+      <span class="chip" id="versionChip">桌面版</span>
+    </div>
+  </header>
+
+  <section class="hero card" aria-labelledby="headline">
+    <div class="hero-top">
+      <div class="status-block">
+        <div class="eyebrow"><span class="pulse" aria-hidden="true"></span><span id="phaseLabel">准备启动</span></div>
+        <h1 id="headline">课程，自己往下走。</h1>
+        <p class="message" id="message" aria-live="polite">正在连接本地服务…</p>
+      </div>
+      <div class="progress-wrap" role="img" aria-label="本集观看进度">
+        <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+          <circle class="ring-bg" cx="60" cy="60" r="48"></circle>
+          <circle class="ring-value" id="ringValue" cx="60" cy="60" r="48"></circle>
+        </svg>
+        <div class="ring-center">
+          <span class="ring-number" id="progressNumber">—</span>
+          <span class="ring-unit" id="ringUnit">%</span>
+          <span class="ring-label">本集进度</span>
+        </div>
+      </div>
+    </div>
+    <div class="hero-course">
+      <div class="course-info">
+        <div class="label">当前课程</div>
+        <div class="course-title" id="courseTitle">等待课程页面…</div>
+      </div>
+      <div class="episode-badge" aria-label="当前集数">
+        <strong id="episodeNow">—</strong>
+        <span>/ <span id="episodeTotal">—</span> 集</span>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn btn-primary" id="primaryBtn" type="button" hidden></button>
+      <button class="btn btn-ghost" id="secondaryBtn" type="button" hidden></button>
+      <button class="btn btn-quiet" id="exitBtn" type="button">退出程序</button>
+    </div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </section>
+
+  <section class="grid">
+    <article class="card info-card">
+      <div class="card-head"><h2>任务面板</h2><span class="hint">自动保存 · 下次续播</span></div>
+      <dl class="stats">
+        <div class="stat"><dt>课程 ID 范围</dt><dd id="rangeText">—</dd></div>
+        <div class="stat"><dt>本次自动连播</dt><dd id="countText">—</dd></div>
+        <div class="stat"><dt>跳过非视频页</dt><dd id="skipText">—</dd></div>
+        <div class="stat"><dt>上次保存进度</dt><dd id="savedText">尚无记录</dd></div>
+      </dl>
+      <div class="divider"></div>
+      <div class="live-log-head"><span class="live-dot"></span>页面实时状态</div>
+      <div class="live-log-text" id="liveLog">等待脚本回报…</div>
+      <div class="live-progress-row">
+        <div class="bar" aria-hidden="true"><div class="bar-fill" id="barFill"></div></div>
+        <span class="time-text" id="timeText">— / —</span>
+      </div>
+      <div class="meta"><span>运行日志</span><code id="logPath">—</code></div>
+    </article>
+
+    <article class="card log-card">
+      <div class="card-head"><h2>事件日志</h2><span class="hint">最近 18 条</span></div>
+      <ol class="event-logs" id="eventLogs"><li class="empty">暂无事件</li></ol>
+    </article>
+  </section>
+
+  <section class="steps" aria-label="工作方式">
+    <div class="step"><span class="step-no">01</span><div><b>专用 Edge 窗口</b><p>使用独立配置目录，不动你日常 Edge 的书签、扩展和登录状态。</p></div></div>
+    <div class="step"><span class="step-no">02</span><div><b>登录一次，之后自动续上</b><p>在专用窗口中完成中大统一身份认证，Cookie 只保存在这台电脑上。</p></div></div>
+    <div class="step"><span class="step-no">03</span><div><b>自动连播，断点续看</b><p>沿用原脚本的进度判定与跳转逻辑；进度写入本地，关掉再开也能接着上次。</p></div></div>
+  </section>
+  <footer>仅辅助播放已选课程，不绕过课程要求。请确认课程设置允许自动播放。</footer>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const token = new URLSearchParams(location.hash.slice(1)).get('token') || '';
+  const RING_LENGTH = 2 * Math.PI * 48;
+  const HEADLINES = {
+    starting: '准备出发。', idle: '准备好，就开始吧。', launching: '正在启动专用窗口…', loading: '正在载入课程…', login: '请在 Edge 窗口登录。',
+    waiting: '正在等待视频…', playing: '课程，自己往下走。', paused: '已暂停，慢慢来。', blocked: '需要你点一下播放。',
+    halted: '当前集先停一下。', complete: '这一轮，全部完成。', outside: '当前不在课程页面。', closed: '课程窗口已关闭。',
+    error: '需要处理一下。', stopped: '程序已经退出。'
+  };
+  const ACCENTS = {
+    playing: '#5ee59a', complete: '#5ee59a', idle: '#5ee59a', waiting: '#6fd6ff', loading: '#8ab8ff', login: '#8ab8ff',
+    paused: '#ffd166', halted: '#ffd166', blocked: '#ffad66', closed: '#ff8e7a', error: '#ff8e7a', stopped: '#9fb4a9'
+  };
+  let currentState = null;
+  let busy = false;
+  let exiting = false;
+  let refreshing = false;
+  let toastTimer = null;
+  let lastLogsKey = '';
+  let lastActionError = '';
+
+  function showToast(text, sticky) {
+    const el = $('toast');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    if (!sticky) toastTimer = setTimeout(() => el.classList.remove('show'), 4500);
+  }
+  function hideToast() { $('toast').classList.remove('show'); }
+
+  async function api(path, options) {
+    const opts = options || {};
+    const response = await fetch(path, {
+      method: opts.method || 'GET',
+      cache: 'no-store',
+      headers: { 'x-auto-token': token }
+    });
+    let data = null;
+    try { data = await response.json(); } catch (e) {}
+    if (!response.ok || (data && data.ok === false)) {
+      const err = new Error((data && data.error) || ('请求失败（' + response.status + '）'));
+      err.state = data && data.state;
+      throw err;
+    }
+    return data;
+  }
+
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function clock(ts) {
+    if (!ts) return '—';
+    const d = new Date(ts);
+    if (isNaN(d.getTime())) return '—';
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+  }
+  function fmtTime(sec) {
+    if (sec === null || sec === undefined || !isFinite(sec)) return '—';
+    const s = Math.max(0, Math.floor(sec));
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+    return h ? h + ':' + pad2(m) + ':' + pad2(r) : m + ':' + pad2(r);
+  }
+  function setText(id, text) { const el = $(id); if (el) el.textContent = text; }
+
+  function renderRing(progress, phase) {
+    let p = progress;
+    if (p === null || p === undefined || !isFinite(p)) p = phase === 'complete' ? 100 : null;
+    const ring = $('ringValue');
+    if (p === null) {
+      ring.style.strokeDashoffset = String(RING_LENGTH);
+      setText('progressNumber', '—');
+      $('barFill').style.width = '0%';
+    } else {
+      const clamped = Math.max(0, Math.min(100, p));
+      ring.style.strokeDashoffset = String(RING_LENGTH * (1 - clamped / 100));
+      setText('progressNumber', Number.isInteger(clamped) ? String(clamped) : clamped.toFixed(1));
+      $('barFill').style.width = clamped + '%';
+    }
+  }
+
+  function renderButtons(state) {
+    const primary = $('primaryBtn');
+    const secondary = $('secondaryBtn');
+    const exit = $('exitBtn');
+    const p = state.actions && state.actions.primary;
+    const s = state.actions && state.actions.secondary;
+    primary.hidden = !p;
+    if (p) { primary.textContent = p.label; primary.dataset.action = p.id; primary.disabled = busy || exiting; }
+    secondary.hidden = !s;
+    if (s) { secondary.textContent = s.label; secondary.dataset.action = s.id; secondary.disabled = busy || exiting; }
+    exit.disabled = busy || exiting;
+  }
+
+  function renderLogs(logs) {
+    const list = $('eventLogs');
+    const key = logs.map(x => x.seq).join(',');
+    if (key === lastLogsKey) return;
+    lastLogsKey = key;
+    list.textContent = '';
+    if (!logs.length) {
+      const li = document.createElement('li'); li.className = 'empty'; li.textContent = '暂无事件';
+      list.appendChild(li);
+      return;
+    }
+    const ordered = logs.slice().reverse();
+    for (const entry of ordered) {
+      const li = document.createElement('li');
+      const time = document.createElement('span'); time.className = 'event-time'; time.textContent = clock(entry.time);
+      const msg = document.createElement('span');
+      msg.className = 'event-message' + (entry.level === 'ERROR' ? ' error' : entry.level === 'WARN' ? ' warn' : '');
+      msg.textContent = entry.msg;
+      li.append(time, msg);
+      list.appendChild(li);
+    }
+  }
+
+  function renderState(state) {
+    currentState = state;
+    document.documentElement.style.setProperty('--accent', ACCENTS[state.phase] || '#5ee59a');
+    document.title = state.phaseLabel + ' · SYSU LMS Auto';
+    setText('connText', '本地服务已连接');
+    $('connDot').classList.remove('offline');
+    setText('versionChip', '桌面版 ' + state.app.version);
+    setText('phaseLabel', state.phaseLabel);
+    setText('headline', HEADLINES[state.phase] || '自动连播');
+    setText('message', state.message || '');
+    const c = state.course;
+    setText('courseTitle', c.title || (c.id ? '课程 ID ' + c.id : '等待课程页面…'));
+    setText('episodeNow', c.index >= 0 ? String(c.index + 1) : '—');
+    setText('episodeTotal', state.range && state.range.episodeCount ? String(state.range.episodeCount) : '—');
+    renderRing(c.progress, state.phase);
+    setText('liveLog', c.lastLog || (state.phase === 'login' ? '等待你在 Edge 窗口完成登录…' : '等待脚本回报…'));
+    setText('timeText', fmtTime(c.currentTime) + ' / ' + fmtTime(c.duration));
+    if (state.range) {
+      setText('rangeText', state.range.startId + ' – ' + state.range.endId);
+      setText('countText', state.range.episodeCount + ' 集');
+      setText('skipText', state.range.skippedCount + ' 页');
+    }
+    const saved = state.saved;
+    setText('savedText', saved ? ('第 ' + (saved.lastIndex + 1) + ' 集' + (saved.progress !== null ? ' · ' + saved.progress + '%' : '') + ' · ' + clock(saved.updatedAt)) : '尚无记录');
+    setText('logPath', state.logFile || '—');
+    renderLogs(state.logs || []);
+    renderButtons(state);
+    if (!busy && !exiting) { if (!lastActionError) hideToast(); lastActionError = ''; }
+    else if (state.phase === 'stopped') { exiting = true; showToast('程序已退出，可以关闭此窗口。', true); renderButtons(state); }
+  }
+
+  function renderOffline(err) {
+    $('connDot').classList.add('offline');
+    setText('connText', '本地服务已断开');
+    if (!exiting) {
+      if (!token) showToast('缺少本地控制令牌，请从程序打开控制台。', true);
+      else showToast('本地服务已断开。若程序已退出，请关闭此窗口。' + (err && err.message ? '（' + err.message + '）' : ''), true);
+    }
+  }
+
+  async function refresh() {
+    if (refreshing || exiting) return;
+    if (!token) { renderOffline(new Error('no token')); return; }
+    refreshing = true;
+    try {
+      const state = await api('/api/state');
+      if (!exiting) renderState(state);
+    } catch (e) {
+      if (e.state) renderState(e.state);
+      renderOffline(e);
+    } finally { refreshing = false; }
+  }
+
+  async function act(action) {
+    if (busy || exiting || !action) return;
+    if (action === 'exit') {
+      if (!window.confirm('确认退出 SYSU LMS Auto？当前视频会自动停止。')) return;
+      busy = true;
+      if (currentState) renderButtons(currentState);
+      try {
+        await api('/api/exit', { method: 'POST' });
+        exiting = true;
+        $('connDot').classList.add('offline');
+        setText('connText', '程序已退出');
+        renderButtons(currentState || { actions: {} });
+        showToast('程序已退出，可以关闭此窗口。', true);
+        setTimeout(() => { try { window.close(); } catch (e) {} }, 700);
+      } catch (e) {
+        exiting = false; busy = false; lastActionError = e.message;
+        showToast('退出失败：' + e.message, true);
+        if (currentState) renderButtons(currentState);
+      }
+      return;
+    }
+    if ((action === 'restart' || action === 'open-course') && action === 'restart') {
+      if (!window.confirm('重新开始会回到第 1 集，并重新播放。确认？')) return;
+    }
+    busy = true;
+    if (currentState) renderButtons(currentState);
+    hideToast();
+    try {
+      const data = await api('/api/action/' + encodeURIComponent(action), { method: 'POST' });
+      if (data.state) renderState(data.state);
+    } catch (e) {
+      lastActionError = e.message || '操作失败';
+      if (e.state) renderState(e.state);
+      showToast('操作失败：' + lastActionError, true);
+    } finally {
+      busy = false;
+      if (currentState && !exiting) renderButtons(currentState);
+    }
+  }
+
+  function onButton(event) {
+    const btn = event.currentTarget;
+    act(btn.dataset.action);
+  }
+  $('primaryBtn').addEventListener('click', onButton);
+  $('secondaryBtn').addEventListener('click', onButton);
+  $('exitBtn').addEventListener('click', () => act('exit'));
+
+  window.addEventListener('hashchange', () => location.reload());
+  refresh();
+  setInterval(refresh, 800);
+})();
+</script>
+</body>
+</html>
